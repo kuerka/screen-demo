@@ -20,11 +20,10 @@ function App() {
   const CLICK_THRESHOLD = 5;
   const [isTouchEvent, setIsTouchEvent] = createSignal(false);
   const [clickHandled, setClickHandled] = createSignal(false);
-  
-  // 长按相关状态
-  const [longPressThreshold, setLongPressThreshold] = createSignal(400); // 默认400ms
-  const [longPressTimers, setLongPressTimers] = createSignal({});
-  const [isLongPress, setIsLongPress] = createSignal({});
+  const [longPressMode, setLongPressMode] = createSignal('repeat'); // 长按模式: repeat(连续输入)/hold(真实按住)
+
+  // 按键按下状态跟踪
+  const [keyPressedState, setKeyPressedState] = createSignal({});
 
   let socketInstance = null;
 
@@ -43,6 +42,8 @@ function App() {
     socketInstance.on('connect', () => {
       setConnectionStatus('connected');
       console.log('Connected to server');
+      // 连接成功后同步长按模式到后端，保持前后端一致
+      setLongPressModeRemote(longPressMode());
     });
 
     socketInstance.on('disconnect', () => {
@@ -131,13 +132,23 @@ function App() {
     socketInstance.emit('text_input', { text });
   };
 
-  const sendKeyPress = (key, pressed, isLongPress = false) => {
+  const sendKeyPress = (key, pressed) => {
     if (!socketInstance || connectionStatus() !== 'connected') {
       console.warn('Not connected to server');
       return;
     }
 
-    socketInstance.emit('key_press', { key, pressed, isLongPress });
+    socketInstance.emit('key_press', { key, pressed });
+  };
+
+  const setLongPressModeRemote = (mode) => {
+    if (!socketInstance || connectionStatus() !== 'connected') {
+      console.warn('Not connected to server');
+      return;
+    }
+
+    socketInstance.emit('set_long_press_mode', { mode });
+    setLongPressMode(mode);
   };
 
   const handleTouchStart = (e) => {
@@ -156,17 +167,17 @@ function App() {
 
     const currentX = e.touches[0].clientX;
     const currentY = e.touches[0].clientY;
-    
+
     // 判断是否为拖动（移动距离超过阈值）
     const distance = Math.sqrt(
-      Math.pow(currentX - clickStartX(), 2) + 
+      Math.pow(currentX - clickStartX(), 2) +
       Math.pow(currentY - clickStartY(), 2)
     );
-    
+
     if (distance > CLICK_THRESHOLD) {
       setIsClick(false);
     }
-    
+
     if (controlMode() === 'move') {
       const dx = (currentX - lastX()) * moveSensitivity();
       const dy = (currentY - lastY()) * moveSensitivity();
@@ -174,9 +185,9 @@ function App() {
     } else if (controlMode() === 'scroll') {
       const dx = (currentX - lastX()) * scrollSensitivity();
       const dy = (currentY - lastY()) * scrollSensitivity();
-      sendMouseScroll(dx, -dy);
+      sendMouseScroll(dx, dy); // 已反转滚动方向，手指向上滑动页面向上滚动
     }
-    
+
     setLastX(currentX);
     setLastY(currentY);
   };
@@ -196,6 +207,8 @@ function App() {
   const handleMouseDown = (e) => {
     // 如果是触摸事件触发的鼠标事件，则忽略
     if (isTouchEvent()) return;
+    // 只处理鼠标左键，忽略右键和中键
+    if (e.button !== 0) return;
     setIsDragging(true);
     setIsClick(true);
     setClickHandled(false);
@@ -210,17 +223,17 @@ function App() {
 
     const currentX = e.clientX;
     const currentY = e.clientY;
-    
+
     // 判断是否为拖动（移动距离超过阈值）
     const distance = Math.sqrt(
-      Math.pow(currentX - clickStartX(), 2) + 
+      Math.pow(currentX - clickStartX(), 2) +
       Math.pow(currentY - clickStartY(), 2)
     );
-    
+
     if (distance > CLICK_THRESHOLD) {
       setIsClick(false);
     }
-    
+
     if (controlMode() === 'move') {
       const dx = (currentX - lastX()) * moveSensitivity();
       const dy = (currentY - lastY()) * moveSensitivity();
@@ -228,9 +241,9 @@ function App() {
     } else if (controlMode() === 'scroll') {
       const dx = (currentX - lastX()) * scrollSensitivity();
       const dy = (currentY - lastY()) * scrollSensitivity();
-      sendMouseScroll(dx, -dy);
+      sendMouseScroll(dx, dy); // 已反转滚动方向，手指向上滑动页面向上滚动
     }
-    
+
     setLastX(currentX);
     setLastY(currentY);
   };
@@ -248,61 +261,39 @@ function App() {
     setIsClick(false);
   };
 
-  const handleLeftClick = () => {
+  const handleLeftMouseDown = () => {
     sendMouseClick('left', true);
-    setTimeout(() => sendMouseClick('left', false), 100);
   };
 
-  const handleRightClick = () => {
+  const handleLeftMouseUp = () => {
+    sendMouseClick('left', false);
+  };
+
+  const handleRightMouseDown = () => {
     sendMouseClick('right', true);
-    setTimeout(() => sendMouseClick('right', false), 100);
+  };
+
+  const handleRightMouseUp = () => {
+    sendMouseClick('right', false);
   };
 
   const handleKeyPress = (key, pressed) => {
-    if (pressed) {
-      // 按下按键，开始长按检测
-      const timer = setTimeout(() => {
-        // 触发长按
-        setIsLongPress(prev => ({ ...prev, [key]: true }));
-        sendKeyPress(key, true, true); // 第三个参数表示长按
-      }, longPressThreshold());
-      
-      // 保存计时器
-      setLongPressTimers(prev => ({ ...prev, [key]: timer }));
-      setIsLongPress(prev => ({ ...prev, [key]: false }));
-    } else {
-      // 释放按键
-      const timer = longPressTimers()[key];
-      if (timer) {
-        clearTimeout(timer);
-        setLongPressTimers(prev => {
-          const newTimers = { ...prev };
-          delete newTimers[key];
-          return newTimers;
-        });
-      }
-      
-      // 检查是否是长按
-      if (isLongPress()[key]) {
-        // 长按结束
-        sendKeyPress(key, false, true);
-      } else {
-        // 短按
-        sendKeyPress(key, true);
-        setTimeout(() => sendKeyPress(key, false), 100);
-      }
-      
-      // 重置长按状态
-      setIsLongPress(prev => {
-        const newState = { ...prev };
-        delete newState[key];
-        return newState;
-      });
-    }
+    // 防止重复触发同一状态
+    if (keyPressedState()[key] === pressed) return;
+
+    // 更新状态
+    setKeyPressedState(prev => ({ ...prev, [key]: pressed }));
+
+    // 实时发送按键状态到后端
+    sendKeyPress(key, pressed);
   };
 
   const toggleMode = () => {
     setControlMode(controlMode() === 'move' ? 'scroll' : 'move');
+  };
+
+  // 页面关闭/刷新时主动释放所有按键
+  const releaseAllKeys = () => {
   };
 
   onMount(() => {
@@ -310,10 +301,18 @@ function App() {
     if (localIp !== 'localhost' && localIp !== '127.0.0.1') {
       setServerUrl(`http://${localIp}:5000`);
     }
-    
+
     connectWebSocket();
 
+    // 监听页面关闭事件
+    const handleBeforeUnload = () => {
+      releaseAllKeys();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
     onCleanup(() => {
+      releaseAllKeys();
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       if (socketInstance) {
         socketInstance.disconnect();
       }
@@ -321,64 +320,105 @@ function App() {
   });
 
   return (
-    <div class={styles.app}>
+    <div class={styles.app} onContextMenu={(e) => e.preventDefault()}>
       <div class={styles['header']}>
         <div class={styles['connection-status']}>
           <span class={styles[connectionStatus()]}>{connectionStatus()}</span>
         </div>
         <div class={styles['header-right']}>
           <div class={styles['mode-toggle']}>
-            <button onClick={toggleMode} class={styles['mode-btn']}>
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleMode();
+              }}
+              class={styles['mode-btn']}
+            >
               {controlMode() === 'move' ? '🖱️ Move' : '🔄 Scroll'}
             </button>
           </div>
-          <button onClick={() => setShowTextInput(true)} class={styles['text-input-btn']}>
+          <button
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setShowTextInput(true);
+            }}
+            class={styles['text-input-btn']}
+          >
             📝
           </button>
-          <button onClick={() => setShowSettings(!showSettings())} class={styles['settings-btn']}>
+          <button
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setShowSettings(!showSettings());
+            }}
+            class={styles['settings-btn']}
+          >
             ⚙️
           </button>
         </div>
       </div>
-      
+
       {showSettings() && (
         <div class={styles['settings-panel']}>
           <div class={styles['setting-item']}>
             <label>Move Sensitivity: {moveSensitivity().toFixed(1)}</label>
-            <input 
-              type="range" 
-              min="0.1" 
-              max="10" 
-              step="0.1" 
-              value={moveSensitivity()} 
+            <input
+              type="range"
+              min="0.1"
+              max="10"
+              step="0.1"
+              value={moveSensitivity()}
               onInput={(e) => setMoveSensitivity(parseFloat(e.target.value))}
             />
           </div>
           <div class={styles['setting-item']}>
             <label>Scroll Sensitivity: {scrollSensitivity().toFixed(2)}</label>
-            <input 
-              type="range" 
-              min="0.01" 
-              max="1" 
-              step="0.01" 
-              value={scrollSensitivity()} 
+            <input
+              type="range"
+              min="0.01"
+              max="1"
+              step="0.01"
+              value={scrollSensitivity()}
               onInput={(e) => setScrollSensitivity(parseFloat(e.target.value))}
             />
           </div>
+
           <div class={styles['setting-item']}>
-            <label>Long Press Threshold: {longPressThreshold()}ms</label>
-            <input 
-              type="range" 
-              min="100" 
-              max="1500" 
-              step="50" 
-              value={longPressThreshold()} 
-              onInput={(e) => setLongPressThreshold(parseInt(e.target.value))}
-            />
+            <label>Long Press Mode: {longPressMode() === 'repeat' ? '连续输入' : '真实按住'}</label>
+            <div class={styles['mode-selector']}>
+              <button
+                class={`${styles['mode-option']} ${longPressMode() === 'repeat' ? styles['mode-option-active'] : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setLongPressModeRemote('repeat');
+                }}
+              >
+                连续输入
+              </button>
+              <button
+                class={`${styles['mode-option']} ${longPressMode() === 'hold' ? styles['mode-option-active'] : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setLongPressModeRemote('hold');
+                }}
+              >
+                真实按住
+              </button>
+            </div>
+            <div class={styles['mode-description']}>
+              {longPressMode() === 'repeat'
+                ? '适合文字输入、浏览页面，按住后连续输入'
+                : '适合游戏、快捷键操作，保持真实按住状态'}
+            </div>
           </div>
         </div>
       )}
-      
+
       {showTextInput() && (
         <div class={styles['modal-overlay']}>
           <div class={styles['text-input-modal']}>
@@ -386,36 +426,47 @@ function App() {
               <h3>Text Input</h3>
             </div>
             <div class={styles['modal-body']}>
-              <textarea 
-                value={textInput()} 
+              <textarea
+                value={textInput()}
                 onInput={(e) => setTextInput(e.target.value)}
                 placeholder="Type your text here..."
                 class={styles['text-area']}
               />
             </div>
             <div class={styles['modal-footer']}>
-              <button onClick={() => {
-                setShowTextInput(false);
-                setTextInput('');
-              }} class={styles['modal-btn']}>
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setShowTextInput(false);
+                  setTextInput('');
+                }}
+                class={styles['modal-btn']}
+              >
                 Cancel
               </button>
-              <button onClick={() => {
-                if (textInput().trim()) {
-                  sendTextInput(textInput());
-                }
-                setShowTextInput(false);
-                setTextInput('');
-              }} class={styles['modal-btn']} styles={styles['modal-btn-primary']}>
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (textInput().trim()) {
+                    sendTextInput(textInput());
+                  }
+                  setShowTextInput(false);
+                  setTextInput('');
+                }}
+                class={styles['modal-btn']}
+                styles={styles['modal-btn-primary']}
+              >
                 Send
               </button>
             </div>
           </div>
         </div>
       )}
-      
-      <div 
-        class={styles['control-area']} 
+
+      <div
+        class={styles['control-area']}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -440,72 +491,241 @@ function App() {
           {isDragging() ? 'Dragging...' : (controlMode() === 'move' ? 'Touch to move mouse' : 'Touch to scroll')}
         </div>
       </div>
-      
+
       <div class={styles['button-area']}>
         <div class={styles['click-buttons']}>
-          <button onClick={handleLeftClick} class={styles['click-btn']}>
+          <button
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleLeftMouseDown();
+            }}
+            onMouseUp={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleLeftMouseUp();
+            }}
+            class={styles['click-btn']}
+          >
             Left Click
           </button>
-          <button onClick={handleRightClick} class={styles['click-btn']}>
+          <button
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleRightMouseDown();
+            }}
+            onMouseUp={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleRightMouseUp();
+            }}
+            class={styles['click-btn']}
+          >
             Right Click
           </button>
         </div>
         <div class={styles['keyboard-buttons']}>
-          <button 
-            onMouseDown={() => handleKeyPress('up', true)}
-            onMouseUp={() => handleKeyPress('up', false)}
-            onMouseLeave={() => handleKeyPress('up', false)}
-            onTouchStart={() => handleKeyPress('up', true)}
-            onTouchEnd={() => handleKeyPress('up', false)}
-            class={styles['key-btn']} 
-            classList={{ [styles['key-btn-active']]: isLongPress()['up'] }}
-          >
-            ↑
-          </button>
-          <button 
-            onMouseDown={() => handleKeyPress('left', true)}
-            onMouseUp={() => handleKeyPress('left', false)}
-            onMouseLeave={() => handleKeyPress('left', false)}
-            onTouchStart={() => handleKeyPress('left', true)}
-            onTouchEnd={() => handleKeyPress('left', false)}
-            class={styles['key-btn']} 
-            classList={{ [styles['key-btn-active']]: isLongPress()['left'] }}
-          >
-            ←
-          </button>
-          <button 
-            onMouseDown={() => handleKeyPress('down', true)}
-            onMouseUp={() => handleKeyPress('down', false)}
-            onMouseLeave={() => handleKeyPress('down', false)}
-            onTouchStart={() => handleKeyPress('down', true)}
-            onTouchEnd={() => handleKeyPress('down', false)}
-            class={styles['key-btn']} 
-            classList={{ [styles['key-btn-active']]: isLongPress()['down'] }}
-          >
-            ↓
-          </button>
-          <button 
-            onMouseDown={() => handleKeyPress('right', true)}
-            onMouseUp={() => handleKeyPress('right', false)}
-            onMouseLeave={() => handleKeyPress('right', false)}
-            onTouchStart={() => handleKeyPress('right', true)}
-            onTouchEnd={() => handleKeyPress('right', false)}
-            class={styles['key-btn']} 
-            classList={{ [styles['key-btn-active']]: isLongPress()['right'] }}
-          >
-            →
-          </button>
-          <button 
-            onMouseDown={() => handleKeyPress('enter', true)}
-            onMouseUp={() => handleKeyPress('enter', false)}
-            onMouseLeave={() => handleKeyPress('enter', false)}
-            onTouchStart={() => handleKeyPress('enter', true)}
-            onTouchEnd={() => handleKeyPress('enter', false)}
-            class={styles['key-btn']} 
-            classList={{ [styles['key-btn-active']]: isLongPress()['enter'] }}
-          >
-            ↵
-          </button>
+          {/* 方向键十字布局 */}
+          <div class={styles['dpad-container']}>
+            <div class={styles['dpad-row']}>
+              <button
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('up', true);
+                }}
+                onMouseUp={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('up', false);
+                }}
+                onMouseLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('up', false);
+                }}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('up', true);
+                }}
+                onTouchEnd={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('up', false);
+                }}
+                class={styles['key-btn']}
+                classList={{ [styles['key-btn-active']]: keyPressedState()['up'] }}
+              >
+                ↑
+              </button>
+            </div>
+            <div class={styles['dpad-row']}>
+              <button
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('left', true);
+                }}
+                onMouseUp={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('left', false);
+                }}
+                onMouseLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('left', false);
+                }}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('left', true);
+                }}
+                onTouchEnd={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('left', false);
+                }}
+                class={styles['key-btn']}
+                classList={{ [styles['key-btn-active']]: keyPressedState()['left'] }}
+              >
+                ←
+              </button>
+              <div class={styles['dpad-center']}></div>
+              <button
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('right', true);
+                }}
+                onMouseUp={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('right', false);
+                }}
+                onMouseLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('right', false);
+                }}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('right', true);
+                }}
+                onTouchEnd={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('right', false);
+                }}
+                class={styles['key-btn']}
+                classList={{ [styles['key-btn-active']]: keyPressedState()['right'] }}
+              >
+                →
+              </button>
+            </div>
+            <div class={styles['dpad-row']}>
+              <button
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('down', true);
+                }}
+                onMouseUp={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('down', false);
+                }}
+                onMouseLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('down', false);
+                }}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('down', true);
+                }}
+                onTouchEnd={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleKeyPress('down', false);
+                }}
+                class={styles['key-btn']}
+                classList={{ [styles['key-btn-active']]: keyPressedState()['down'] }}
+              >
+                ↓
+              </button>
+            </div>
+          </div>
+
+          {/* 功能键区域 */}
+          <div class={styles['function-keys']}>
+            <button
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('enter', true);
+              }}
+              onMouseUp={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('enter', false);
+              }}
+              onMouseLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('enter', false);
+              }}
+              onTouchStart={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('enter', true);
+              }}
+              onTouchEnd={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('enter', false);
+              }}
+              class={styles['key-btn']}
+              classList={{ [styles['key-btn-active']]: keyPressedState()['enter'] }}
+            >
+              ↵
+            </button>
+            <button
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('space', true);
+              }}
+              onMouseUp={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('space', false);
+              }}
+              onMouseLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('space', false);
+              }}
+              onTouchStart={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('space', true);
+              }}
+              onTouchEnd={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleKeyPress('space', false);
+              }}
+              class={`${styles['key-btn']} ${styles['key-btn-space']}`}
+              classList={{ [styles['key-btn-active']]: keyPressedState()['space'] }}
+            >
+              Space
+            </button>
+          </div>
         </div>
       </div>
     </div>

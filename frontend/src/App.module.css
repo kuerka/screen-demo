@@ -50,6 +50,10 @@
   border: none;
   border-radius: 6px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
   font-size: 1rem;
 }
 
@@ -69,6 +73,10 @@
   border: none;
   border-radius: 6px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
   font-size: 1rem;
 }
 
@@ -146,6 +154,10 @@
   border: none;
   border-radius: 6px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
   font-size: 0.9rem;
   font-weight: bold;
 }
@@ -185,8 +197,16 @@
   border: none;
   border-radius: 6px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
   font-size: 0.9rem;
   font-weight: bold;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
 }
 
 .mode-btn:hover {
@@ -238,10 +258,44 @@
   border-radius: 50%;
   background: #2196F3;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
 }
 
 .setting-item input[type="range"]::-webkit-slider-thumb:hover {
   background: #0b7dda;
+}
+
+.mode-selector {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.mode-option {
+  flex: 1;
+  padding: 0.5rem 1rem;
+  background-color: #e0e0e0;
+  color: #333;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: bold;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mode-option-active {
+  background-color: #2196F3;
+  color: white;
+}
+
+.mode-description {
+  font-size: 0.8rem;
+  color: #666;
+  margin-top: 0.3rem;
 }
 
 .control-area {
@@ -253,6 +307,9 @@
   position: relative;
   cursor: grab;
   user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
 }
 
 .control-area:active {
@@ -287,9 +344,17 @@
   border: none;
   border-radius: 8px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
   font-size: 1rem;
   font-weight: bold;
   max-width: 200px;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
 }
 
 .click-btn:hover {
@@ -303,8 +368,35 @@
 
 .keyboard-buttons {
   display: flex;
-  gap: 0.5rem;
+  gap: 1rem;
   justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* 方向键十字布局 */
+.dpad-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.dpad-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.dpad-center {
+  width: 50px;
+}
+
+/* 功能键区域 */
+.function-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
 }
 
 .key-btn {
@@ -314,12 +406,26 @@
   border: none;
   border-radius: 6px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
   font-size: 1.2rem;
   font-weight: bold;
   min-width: 50px;
+  min-height: 50px;
   display: flex;
   align-items: center;
   justify-content: center;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+}
+
+.key-btn-space {
+  min-width: 120px;
 }
 
 .key-btn:hover {
@@ -343,15 +449,86 @@
   .control-hint {
     font-size: 0.9rem;
   }
-  
+
   .click-btn {
     font-size: 0.9rem;
     padding: 0.8rem;
   }
-  
+
   .mode-btn {
     font-size: 0.8rem;
     padding: 0.4rem 0.8rem;
+  }
+
+  .button-area {
+    padding: 0.8rem;
+  }
+
+  .keyboard-buttons {
+    gap: 0.8rem;
+  }
+
+  .key-btn {
+    min-width: 45px;
+    min-height: 45px;
+    padding: 0.6rem;
+    font-size: 1.1rem;
+  }
+
+  .key-btn-space {
+    min-width: 100px;
+    padding: 0.6rem 1rem;
+  }
+
+  .dpad-center {
+    width: 45px;
+  }
+}
+
+@media (max-width: 480px) {
+  .button-area {
+    padding: 0.6rem;
+  }
+
+  .click-buttons {
+    margin-bottom: 0.8rem;
+    gap: 0.6rem;
+  }
+
+  .click-btn {
+    padding: 0.7rem;
+    font-size: 0.85rem;
+  }
+
+  .keyboard-buttons {
+    gap: 0.5rem;
+  }
+
+  .key-btn {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0.5rem;
+    font-size: 1rem;
+  }
+
+  .key-btn-space {
+    min-width: 90px;
+    padding: 0.5rem 0.8rem;
+    font-size: 0.9rem;
+  }
+
+  .dpad-center {
+    width: 40px;
+  }
+
+  .header {
+    padding: 0.4rem 0.8rem;
+  }
+
+  .text-input-btn,
+  .settings-btn {
+    padding: 0.4rem 0.8rem;
+    font-size: 0.9rem;
   }
 }
 
