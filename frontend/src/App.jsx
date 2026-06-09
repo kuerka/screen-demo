@@ -20,7 +20,6 @@ function App() {
   const CLICK_THRESHOLD = 5;
   const [isTouchEvent, setIsTouchEvent] = createSignal(false);
   const [clickHandled, setClickHandled] = createSignal(false);
-  const [longPressMode, setLongPressMode] = createSignal('repeat'); // 长按模式: repeat(连续输入)/hold(真实按住)
 
   // 按键按下状态跟踪
   const [keyPressedState, setKeyPressedState] = createSignal({});
@@ -42,8 +41,6 @@ function App() {
     socketInstance.on('connect', () => {
       setConnectionStatus('connected');
       console.log('Connected to server');
-      // 连接成功后同步长按模式到后端，保持前后端一致
-      setLongPressModeRemote(longPressMode());
     });
 
     socketInstance.on('disconnect', () => {
@@ -139,16 +136,6 @@ function App() {
     }
 
     socketInstance.emit('key_press', { key, pressed });
-  };
-
-  const setLongPressModeRemote = (mode) => {
-    if (!socketInstance || connectionStatus() !== 'connected') {
-      console.warn('Not connected to server');
-      return;
-    }
-
-    socketInstance.emit('set_long_press_mode', { mode });
-    setLongPressMode(mode);
   };
 
   const handleTouchStart = (e) => {
@@ -384,37 +371,6 @@ function App() {
               value={scrollSensitivity()}
               onInput={(e) => setScrollSensitivity(parseFloat(e.target.value))}
             />
-          </div>
-
-          <div class={styles['setting-item']}>
-            <label>Long Press Mode: {longPressMode() === 'repeat' ? '连续输入' : '真实按住'}</label>
-            <div class={styles['mode-selector']}>
-              <button
-                class={`${styles['mode-option']} ${longPressMode() === 'repeat' ? styles['mode-option-active'] : ''}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setLongPressModeRemote('repeat');
-                }}
-              >
-                连续输入
-              </button>
-              <button
-                class={`${styles['mode-option']} ${longPressMode() === 'hold' ? styles['mode-option-active'] : ''}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setLongPressModeRemote('hold');
-                }}
-              >
-                真实按住
-              </button>
-            </div>
-            <div class={styles['mode-description']}>
-              {longPressMode() === 'repeat'
-                ? '适合文字输入、浏览页面，按住后连续输入'
-                : '适合游戏、快捷键操作，保持真实按住状态'}
-            </div>
           </div>
         </div>
       )}
